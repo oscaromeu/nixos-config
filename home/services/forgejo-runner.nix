@@ -22,6 +22,9 @@ let
       labels = [ "ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-22.04" ];
     };
     cache.enabled = true;
+    container = {
+      docker_host = "automount";
+    };
   };
 
   runner = lib.getExe pkgs.forgejo-runner;
