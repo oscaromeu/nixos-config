@@ -14,6 +14,7 @@ let
     unzip
     wget
     yt-dlp
+    wl-clipboard
   ];
 
   dev = [
