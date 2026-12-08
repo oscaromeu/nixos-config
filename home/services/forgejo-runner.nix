@@ -10,11 +10,6 @@ let
 
   instance = "http://10.69.1.32:3000";
 
-  # The job container inherits docker's resolver, which does not know the
-  # names served inside the lab; without this the token endpoint forgejo
-  # hands to a workflow fails to resolve.
-  resolver = "10.69.1.122";
-
   settings = (pkgs.formats.yaml { }).generate "forgejo-runner.yaml" {
     runner = {
       file = "${workDir}/.runner";
@@ -25,7 +20,6 @@ let
     cache.enabled = true;
     container = {
       docker_host = "automount";
-      options = "--dns ${resolver}";
     };
   };
 
