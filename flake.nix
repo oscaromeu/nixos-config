@@ -32,7 +32,7 @@
     # bumps the URL and nix relocks it on the next switch.
     # renovate: datasource=github-releases depName=project-zot/zot
     zot-bin = {
-      url = "file+https://github.com/project-zot/zot/releases/download/v2.1.20/zot-linux-arm64";
+      url = "file+https://github.com/project-zot/zot/releases/download/v2.1.24/zot-linux-arm64";
       flake = false;
     };
   };
