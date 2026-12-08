@@ -40,6 +40,9 @@ let
     tlsVerify = true;
     maxRetries = 3;
     retryDelay = "5m";
+    # Without this, a manifest we have not stored yet is taken for one to
+    # fetch from upstream, so pushing our own image answers 503.
+    exclude = [ "${namespace}/**" ];
   };
 
   # Retention is per storage root, so both stores carry the same one: tags
