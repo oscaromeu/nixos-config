@@ -9,8 +9,12 @@
     mode = "0600";
   };
 
-  sops.secrets."forgejo-env" = {
-    path = "${config.xdg.configHome}/forgejo/env";
+  # An ini fragment overlaid onto the generated app.ini at service start
+  # (see forgejo.nix); it carries the public ROOT_URL and DOMAIN. The sops
+  # key keeps its old name so the secret needs no rekey.
+  sops.secrets."forgejo-app-fragment" = {
+    key = "forgejo-env";
+    path = "${config.xdg.configHome}/forgejo/app-fragment.ini";
     mode = "0400";
   };
 

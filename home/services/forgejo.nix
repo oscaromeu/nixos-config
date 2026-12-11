@@ -92,18 +92,18 @@ let
       ${pg}/bin/createdb -h ${pgSocket} -O forgejo forgejo
     # The admin commands assume the schema exists; on a fresh database
     # nothing has created it yet.
-    ${forgejo} --config ${settings} migrate
+    ${forgejo} --config "$RUNTIME_DIRECTORY/app.ini" migrate
     # First login asks to change it, so the file only matters once. The email
     # is a placeholder: the repo is public and there is no mailer anyway.
     # Declarative runner registration: same secret as forgejo-runner.nix.
     # Guarded so a fresh install before its rekey still boots.
     if [ -s ${config.sops.secrets."forgejo-runner-secret".path} ]; then
-      ${forgejo} forgejo-cli actions register --config ${settings} --keep-labels \
+      ${forgejo} forgejo-cli actions register --config "$RUNTIME_DIRECTORY/app.ini" --keep-labels \
         --name rebost --secret-file ${config.sops.secrets."forgejo-runner-secret".path}
     fi
-    if ! ${forgejo} --config ${settings} admin user list | grep -qw ${user}; then
+    if ! ${forgejo} --config "$RUNTIME_DIRECTORY/app.ini" admin user list | grep -qw ${user}; then
       ${forgejo} generate secret SECRET_KEY > ${workDir}/admin_password
-      ${forgejo} --config ${settings} admin user create \
+      ${forgejo} --config "$RUNTIME_DIRECTORY/app.ini" admin user create \
         --admin --username ${user} --email ${user}@rebost.lan \
         --password "$(cat ${workDir}/admin_password)"
     fi
@@ -124,7 +124,7 @@ let
             "select 1 from public_key where content like '%'||'$blob'||'%'" | grep -qx 1; then
           ${pg}/bin/psql -h ${pgSocket} -d forgejo -c \
             "delete from access_token where name = 'nix-ensure-keys'" >/dev/null
-          token=$(${forgejo} --config ${settings} admin user generate-access-token \
+          token=$(${forgejo} --config "$RUNTIME_DIRECTORY/app.ini" admin user generate-access-token \
             --username ${user} --token-name nix-ensure-keys --scopes write:user --raw | tail -1 | tr -d '[:space:]')
           ${pkgs.curl}/bin/curl -sf -X POST http://localhost:3000/api/v1/user/keys \
             -H "Authorization: token $token" -H "Content-Type: application/json" \
@@ -136,6 +136,19 @@ let
       '') profile.sshKeys
     )}
     exit 0
+  '';
+
+  # forgejo reads nothing but the app.ini it is handed, so the public
+  # domain — which stays out of this repo — has to be in that file before
+  # the server starts. Same shape as zot.nix: sops drops a fragment and
+  # this overlays it, duplicate keys resolving to the last one seen. A
+  # fresh install before its rekey still boots on the store's defaults.
+  mergeConfig = pkgs.writeShellScript "forgejo-merge-config" ''
+    ${pkgs.coreutils}/bin/install -m 0600 ${settings} "$RUNTIME_DIRECTORY/app.ini"
+    frag=${config.xdg.configHome}/forgejo/app-fragment.ini
+    if [ -s "$frag" ]; then
+      ${pkgs.coreutils}/bin/cat "$frag" >> "$RUNTIME_DIRECTORY/app.ini"
+    fi
   '';
 
   forgejo = "${pkgs.forgejo}/bin/forgejo";
@@ -155,24 +168,27 @@ in
         "postgres.service"
         "valkey.service"
         "network-online.target"
+        "sops-nix.service"
       ];
       After = [
         "postgres.service"
         "valkey.service"
         "network-online.target"
+        "sops-nix.service"
       ];
     };
 
     Service = {
       StateDirectory = "forgejo";
       StateDirectoryMode = "0700";
+      RuntimeDirectory = "forgejo";
+      RuntimeDirectoryMode = "0700";
       Environment = [ "FORGEJO_WORK_DIR=${workDir}" ];
-      # The public ROOT_URL carries the domain, which stays out of this repo:
-      # sops injects it as FORGEJO__server__* overrides ("-": optional, so a
-      # fresh install before its rekey still boots on the app.ini defaults).
-      EnvironmentFile = "-${config.xdg.configHome}/forgejo/env";
-      ExecStartPre = "${setup}";
-      ExecStart = "${forgejo} web --config ${settings}";
+      ExecStartPre = [
+        "${mergeConfig}"
+        "${setup}"
+      ];
+      ExecStart = "${forgejo} web --config %t/forgejo/app.ini";
       Restart = "on-failure";
       RestartSec = 5;
     }
